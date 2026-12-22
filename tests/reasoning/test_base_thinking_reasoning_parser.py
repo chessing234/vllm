@@ -434,3 +434,54 @@ class TestBaseThinkingReasoningParserEdgeCases:
         # Should treat as regular content since tokens don't match exactly
         assert reasoning == ("<test:thinking>Not a real token</test:thinking>Content")
         assert content is None
+
+    def test_streaming_keeps_think_markers_after_reasoning_ends(self, test_tokenizer):
+        parser = TestThinkingReasoningParser(test_tokenizer)
+        start_id = parser.start_token_id
+        end_id = parser.end_token_id
+        previous_ids = [start_id, 10, end_id]
+        previous_text = "<test:think>Step 1</test:think>"
+
+        start_delta = parser.extract_reasoning_streaming(
+            previous_text,
+            previous_text + "<test:think>",
+            "<test:think>",
+            previous_ids,
+            previous_ids + [start_id],
+            [start_id],
+        )
+        assert start_delta is not None
+        assert start_delta.content == "<test:think>"
+        assert start_delta.reasoning is None
+
+        previous_ids = previous_ids + [start_id]
+        previous_text = previous_text + "<test:think>"
+        end_delta = parser.extract_reasoning_streaming(
+            previous_text,
+            previous_text + "</test:think>",
+            "</test:think>",
+            previous_ids,
+            previous_ids + [end_id],
+            [end_id],
+        )
+        assert end_delta is not None
+        assert end_delta.content == "</test:think>"
+        assert end_delta.reasoning is None
+
+    def test_streaming_keeps_post_reasoning_text_before_later_end_marker(
+        self, test_tokenizer
+    ):
+        parser = TestThinkingReasoningParser(test_tokenizer)
+        previous_ids = [parser.start_token_id, 10, parser.end_token_id]
+        previous_text = "<test:think>Step 1</test:think>"
+        delta = parser.extract_reasoning_streaming(
+            previous_text,
+            previous_text + " more</test:think> suffix",
+            " more</test:think> suffix",
+            previous_ids,
+            previous_ids + [11, parser.end_token_id, 12],
+            [11, parser.end_token_id, 12],
+        )
+        assert delta is not None
+        assert delta.content == " more</test:think> suffix"
+        assert delta.reasoning is None
